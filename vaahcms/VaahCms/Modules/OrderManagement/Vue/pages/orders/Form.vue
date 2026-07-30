@@ -154,7 +154,7 @@ const toggleFormMenu = (event) => {
                            v-model="store.item.slug" required/>
                 <label for="orders-slug">Enter the slug</label>
             </FloatLabel>
-            
+
 
             <div class="flex items-center gap-2 my-3" >
                 <ToggleSwitch v-bind:false-value="0"
