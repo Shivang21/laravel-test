@@ -108,7 +108,7 @@ const toggleItemMenu = (event) => {
                     <table class="p-datatable-table">
                         <thead>
                             <tr>
-                                <th style="width: 35%">Product</th>
+                                <th style="width: 1%">Product</th>
                                 <th style="width: 15%" class="text-right">Quantity</th>
                                 <th style="width: 20%" class="text-right">Unit Price</th>
                                 <th style="width: 20%" class="text-right">Total Price</th>
