@@ -16,6 +16,7 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+/.vscode/settings.json
 
 /storage/debugbar
 /storage/framework/sessions/*
