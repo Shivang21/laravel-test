@@ -225,14 +225,13 @@ export const useorderStore = defineStore({
             )
         },
         //---------------------------------------------------------------------
-         watchItem(name)
+        watchItem(name)
           {
               if(name && name !== "")
               {
-                  this.item.name = vaah().capitalising(name);
-                  this.item.slug = vaah().strToSlug(name);
+                  this.item.order_number = name.toUpperCase();
               }else{
-                  this.item.slug = name;
+                  this.item.order_number = name;
               }
           },
         //---------------------------------------------------------------------
@@ -261,6 +260,8 @@ export const useorderStore = defineStore({
 
                 if(this.route.params && !this.route.params.id){
                     this.item = vaah().clone(data.empty_item);
+                    // Initialize items array for new orders
+                    this.item.items = [];
                 }
 
             }
@@ -576,6 +577,7 @@ export const useorderStore = defineStore({
         setActiveItemAsEmpty()
         {
             this.item = vaah().clone(this.assets.empty_item);
+            this.item.items = [];
         },
         //---------------------------------------------------------------------
         confirmDelete()
@@ -838,6 +840,17 @@ export const useorderStore = defineStore({
 
             if(this.item && this.item.id && !this.item.deleted_at)
             {
+                // Add Confirm action for pending orders
+                if(this.item.status === 'pending') {
+                    item_menu.push({
+                        label: 'Confirm Order',
+                        icon: 'pi pi-check-circle',
+                        command: () => {
+                            this.itemAction('confirm');
+                        }
+                    });
+                }
+
                 item_menu.push({
                     label: 'Trash',
                     icon: 'pi pi-times',
@@ -1013,6 +1026,28 @@ export const useorderStore = defineStore({
             {
                 this.screen_size = 'large';
             }
+        },
+        //---------------------------------------------------------------------
+        async getTopSellingProductsReport(limit = 5)
+        {
+            let url = this.ajax_url+'/report/top-selling-products';
+            let options = {
+                method: 'GET',
+                params: { limit: limit }
+            };
+            let response = await vaah().ajax(url, null, options);
+            return response?.data || [];
+        },
+        //---------------------------------------------------------------------
+        async getLowStockProductsReport(threshold = 10)
+        {
+            let url = this.ajax_url+'/report/low-stock-products';
+            let options = {
+                method: 'GET',
+                params: { threshold: threshold }
+            };
+            let response = await vaah().ajax(url, null, options);
+            return response?.data || [];
         },
         //---------------------------------------------------------------------
     }

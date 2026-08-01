@@ -5,8 +5,15 @@ import { useorderStore } from '@/stores/store-orders'
 const store = useorderStore();
 const useVaah = vaah();
 
+const getStatusSeverity = (status) => {
+    switch (status) {
+        case 'confirmed': return 'success';
+        case 'cancelled': return 'danger';
+        case 'pending': return 'warning';
+        default: return 'secondary';
+    }
+};
 </script>
-
 <template>
 
     <div v-if="store?.list">
@@ -16,7 +23,7 @@ const useVaah = vaah();
                    :rowClass="store.setRowClass"
                    class="p-datatable-sm p-datatable-hoverable-rows"
                    :nullSortOrder="-1"
-                   v-model:selection="store.action.items"
+                   v-model="store.action.items"
                    stripedRows
                    responsiveLayout="scroll">
 
@@ -28,7 +35,7 @@ const useVaah = vaah();
             <Column field="id" header="ID" :style="{width: '80px'}" :sortable="true">
             </Column>
 
-            <Column field="name" header="Name"
+            <Column field="order_number" header="Order Number"
                     class="overflow-wrap-anywhere"
                     :sortable="true">
 
@@ -36,11 +43,42 @@ const useVaah = vaah();
                     <Badge v-if="prop.data.deleted_at"
                            value="Trashed"
                            severity="danger"></Badge>
-                    {{prop.data.name}}
+                    {{prop.data.order_number}}
                 </template>
 
             </Column>
 
+            <Column field="customer" header="Customer"
+                    class="overflow-wrap-anywhere"
+                    :sortable="true">
+
+                <template #body="prop">
+                    {{ prop.data.customer?.name || 'N/A' }}
+                </template>
+
+            </Column>
+
+            <Column field="status" header="Status"
+                    class="overflow-wrap-anywhere"
+                    :sortable="true"
+                    style="width: 130px;">
+
+                <template #body="prop">
+                    <Badge :severity="getStatusSeverity(prop.data.status)"
+                           :value="prop.data.status?.toUpperCase()"></Badge>
+                </template>
+
+            </Column>
+
+            <Column field="total" header="Total"
+                    :sortable="true"
+                    style="width: 120px;">
+
+                <template #body="prop">
+                    {{ parseFloat(prop.data.total || 0).toFixed(2) }}
+                </template>
+
+            </Column>
 
             <Column field="updated_at" header="Updated"
                     v-if="store.isListView() && !store.isMobile"
@@ -53,24 +91,7 @@ const useVaah = vaah();
 
             </Column>
 
-            <Column field="is_active" v-if="store.isListView() && !store.isMobile"
-                    :sortable="true"
-                    style="width:100px;"
-                    header="Is Active">
-
-                <template #body="prop">
-                    <ToggleSwitch v-model.bool="prop.data.is_active"
-                                  data-testid="orders-table-is-active"
-                                  v-bind:false-value="0"  v-bind:true-value="1"
-                                  size="small"
-                                  variant="success"
-                                  @input="store.toggleIsActive(prop.data)">
-                    </ToggleSwitch>
-                </template>
-
-            </Column>
-
-            <Column field="actions" style="width:150px;"
+            <Column field="actions" style="width:180px;"
                     :style="{width: store.getActionWidth() }"
                     :header="store.getActionLabel()">
 
@@ -88,6 +109,13 @@ const useVaah = vaah();
                                 v-tooltip.top="'Update'"
                                 @click="store.toEdit(prop.data)"
                                 icon="pi pi-pencil" />
+
+                        <Button class="p-button-tiny p-button-primary p-button-text"
+                                data-testid="orders-table-action-confirm"
+                                v-if="store.isListView() && prop.data.status === 'pending' && !prop.data.deleted_at && !store.isMobile"
+                                @click="store.itemAction('confirm', prop.data)"
+                                v-tooltip.top="'Confirm Order'"
+                                icon="pi pi-check-circle" />
 
                         <Button class="p-button-tiny p-button-danger p-button-text"
                                 data-testid="orders-table-action-trash"
@@ -123,7 +151,7 @@ const useVaah = vaah();
 
         <!--paginator-->
         <Paginator v-if="store.query.rows"
-                   v-model:rows="store.query.rows"
+                   v-model="store.query.rows"
                    :totalRecords="store.list.total"
                    :first="((store.query.page??1)-1)*store.query.rows"
                    @page="store.paginate($event)"

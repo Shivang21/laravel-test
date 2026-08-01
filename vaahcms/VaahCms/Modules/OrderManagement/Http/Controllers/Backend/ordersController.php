@@ -47,14 +47,15 @@ class ordersController extends Controller
             }
         }
 
-        return $response;
+        return response()->json($response, $response['success'] ? 200 : 500);
     }
 
     //----------------------------------------------------------
     public function getList(Request $request)
     {
         try{
-            return order::getList($request);
+            $result = order::getList($request);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -64,14 +65,15 @@ class ordersController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function updateList(Request $request)
     {
         try{
-            return order::updateList($request);
+            $result = order::updateList($request);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -82,7 +84,7 @@ class ordersController extends Controller
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
 
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
@@ -91,7 +93,8 @@ class ordersController extends Controller
 
 
         try{
-            return order::listAction($request, $type);
+            $result = order::listAction($request, $type);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -101,7 +104,7 @@ class ordersController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
 
         }
     }
@@ -109,7 +112,8 @@ class ordersController extends Controller
     public function deleteList(Request $request)
     {
         try{
-            return order::deleteList($request);
+            $result = order::deleteList($request);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -119,14 +123,15 @@ class ordersController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function fillItem(Request $request)
     {
         try{
-            return order::fillItem($request);
+            $result = order::fillItem($request);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -136,14 +141,16 @@ class ordersController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function createItem(Request $request)
     {
         try{
-            return order::createItem($request);
+            $result = order::createItem($request);
+            $statusCode = $result['status_code'] ?? 201;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -153,14 +160,16 @@ class ordersController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function getItem(Request $request, $id)
     {
         try{
-            return order::getItem($id);
+            $result = order::getItem($id);
+            $statusCode = $result['status_code'] ?? 200;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -170,14 +179,16 @@ class ordersController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function updateItem(Request $request,$id)
     {
         try{
-            return order::updateItem($request,$id);
+            $result = order::updateItem($request,$id);
+            $statusCode = $result['status_code'] ?? 200;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -187,14 +198,16 @@ class ordersController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function deleteItem(Request $request,$id)
     {
         try{
-            return order::deleteItem($request,$id);
+            $result = order::deleteItem($request,$id);
+            $statusCode = $result['status_code'] ?? 200;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -204,14 +217,16 @@ class ordersController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function itemAction(Request $request,$id,$action)
     {
         try{
-            return order::itemAction($request,$id,$action);
+            $result = order::itemAction($request,$id,$action);
+            $statusCode = $result['status_code'] ?? 200;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -221,10 +236,66 @@ class ordersController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
+    public function getTopSellingProductsReport(Request $request)
+    {
+        try {
+            $limit = $request->get('limit', 5);
 
+            $topProducts = \VaahCms\Modules\OrderManagement\Models\orderItem::select(
+                'vh_products.name as product_name',
+                \DB::raw('SUM(vh_order_items.quantity) as quantity_sold')
+            )
+                ->join('vh_products', 'vh_order_items.product_id', '=', 'vh_products.id')
+                ->join('vh_orders', 'vh_order_items.order_id', '=', 'vh_orders.id')
+                ->where('vh_orders.status', 'confirmed')
+                ->groupBy('vh_products.id', 'vh_products.name')
+                ->orderBy('quantity_sold', 'desc')
+                ->limit($limit)
+                ->get();
 
+            $response['success'] = true;
+            $response['data'] = $topProducts;
+            $response['status_code'] = 200;
+            return response()->json($response, 200);
+        } catch (\Exception $e) {
+            $response = [];
+            $response['success'] = false;
+            $response['errors'][] = $e->getMessage();
+            $response['status_code'] = 500;
+            return response()->json($response, 500);
+        }
+    }
+
+    //----------------------------------------------------------
+    public function getLowStockProductsReport(Request $request)
+    {
+        try {
+            $threshold = $request->get('threshold', 10);
+
+            $lowStockProducts = \VaahCms\Modules\OrderManagement\Models\product::select(
+                'id', 'name', 'sku', 'stock'
+            )
+                ->where('stock', '<', $threshold)
+                ->where('is_active', 1)
+                ->orderBy('stock', 'asc')
+                ->get();
+
+            $response['success'] = true;
+            $response['data'] = $lowStockProducts;
+            $response['status_code'] = 200;
+            return response()->json($response, 200);
+        } catch (\Exception $e) {
+            $response = [];
+            $response['success'] = false;
+            $response['errors'][] = $e->getMessage();
+            $response['status_code'] = 500;
+            return response()->json($response, 500);
+        }
+    }
+
+    //----------------------------------------------------------
 }

@@ -160,7 +160,6 @@ const toggleFormMenu = (event) => {
         name="products-sku"
         data-testid="products-sku"
         id="products-sku"
-        @update:modelValue="store.watchItem"
         v-model="store.item.sku"
         required
     />
@@ -173,7 +172,6 @@ const toggleFormMenu = (event) => {
         data-testid="products-price"
         id="products-price"
         v-model="store.item.price"
-        @update:modelValue="store.watchItem"
         mode="decimal"
         :min="0"
         :minFractionDigits="2"

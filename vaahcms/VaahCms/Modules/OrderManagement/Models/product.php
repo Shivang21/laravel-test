@@ -163,6 +163,7 @@ class product extends VaahModel
 
         $validation = self::validation($inputs);
         if (!$validation['success']) {
+            $validation['status_code'] = 422;
             return $validation;
         }
 
@@ -171,9 +172,10 @@ class product extends VaahModel
         $item = self::where('name', $inputs['name'])->withTrashed()->first();
 
         if ($item) {
-            $error_message = "This name is already exist".($item->deleted_at?' in trash.':'.');
+            $error_message = "This name already exists".($item->deleted_at?' in trash.':'.');
             $response['success'] = false;
             $response['errors'][] = $error_message;
+            $response['status_code'] = 422;
             return $response;
         }
 
@@ -181,9 +183,10 @@ class product extends VaahModel
         $item = self::where('slug', $inputs['slug'])->withTrashed()->first();
 
         if ($item) {
-            $error_message = "This slug is already exist".($item->deleted_at?' in trash.':'.');
+            $error_message = "This slug already exists".($item->deleted_at?' in trash.':'.');
             $response['success'] = false;
             $response['errors'][] = $error_message;
+            $response['status_code'] = 422;
             return $response;
         }
 
@@ -193,6 +196,7 @@ class product extends VaahModel
 
         $response = self::getItem($item->id);
         $response['messages'][] = trans("vaahcms-general.saved_successfully");
+        $response['status_code'] = 201;
         return $response;
 
     }
@@ -472,10 +476,12 @@ class product extends VaahModel
         {
             $response['success'] = false;
             $response['errors'][] = 'Record not found with ID: '.$id;
+            $response['status_code'] = 404;
             return $response;
         }
         $response['success'] = true;
         $response['data'] = $item;
+        $response['status_code'] = 200;
 
         return $response;
 
@@ -487,6 +493,7 @@ class product extends VaahModel
 
         $validation = self::validation($inputs);
         if (!$validation['success']) {
+            $validation['status_code'] = 422;
             return $validation;
         }
 
@@ -496,9 +503,10 @@ class product extends VaahModel
             ->where('name', $inputs['name'])->first();
 
          if ($item) {
-             $error_message = "This name is already exist".($item->deleted_at?' in trash.':'.');
+             $error_message = "This name already exists".($item->deleted_at?' in trash.':'.');
              $response['success'] = false;
              $response['errors'][] = $error_message;
+             $response['status_code'] = 422;
              return $response;
          }
 
@@ -508,9 +516,10 @@ class product extends VaahModel
              ->where('slug', $inputs['slug'])->first();
 
          if ($item) {
-             $error_message = "This slug is already exist".($item->deleted_at?' in trash.':'.');
+             $error_message = "This slug already exists".($item->deleted_at?' in trash.':'.');
              $response['success'] = false;
              $response['errors'][] = $error_message;
+             $response['status_code'] = 422;
              return $response;
          }
 
@@ -520,6 +529,7 @@ class product extends VaahModel
 
         $response = self::getItem($item->id);
         $response['messages'][] = trans("vaahcms-general.saved_successfully");
+        $response['status_code'] = 200;
         return $response;
 
     }
@@ -530,6 +540,7 @@ class product extends VaahModel
         if (!$item) {
             $response['success'] = false;
             $response['errors'][] = trans("vaahcms-general.record_does_not_exist");
+            $response['status_code'] = 404;
             return $response;
         }
         $item->forceDelete();
@@ -537,6 +548,9 @@ class product extends VaahModel
         $response['success'] = true;
         $response['data'] = [];
         $response['messages'][] = trans("vaahcms-general.record_has_been_deleted");
+        $response['status_code'] = 200;
+
+        return $response;
 
         return $response;
     }
@@ -576,6 +590,10 @@ class product extends VaahModel
         $rules = array(
             'name' => 'required|max:150',
             'slug' => 'required|max:150',
+            'sku' => 'required|string|max:100|unique:vh_products,sku',
+            'price' => 'required|numeric|min:0.01',
+            'stock' => 'required|integer|min:0',
+            'is_active' => 'sometimes|boolean',
         );
 
         $validator = \Validator::make($inputs, $rules);

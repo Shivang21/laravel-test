@@ -47,14 +47,15 @@ class productsController extends Controller
             }
         }
 
-        return $response;
+        return response()->json($response, $response['success'] ? 200 : 500);
     }
 
     //----------------------------------------------------------
     public function getList(Request $request)
     {
         try{
-            return product::getList($request);
+            $result = product::getList($request);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -64,14 +65,15 @@ class productsController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function updateList(Request $request)
     {
         try{
-            return product::updateList($request);
+            $result = product::updateList($request);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -82,7 +84,7 @@ class productsController extends Controller
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
 
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
@@ -91,7 +93,8 @@ class productsController extends Controller
 
 
         try{
-            return product::listAction($request, $type);
+            $result = product::listAction($request, $type);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -101,7 +104,7 @@ class productsController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
 
         }
     }
@@ -109,7 +112,8 @@ class productsController extends Controller
     public function deleteList(Request $request)
     {
         try{
-            return product::deleteList($request);
+            $result = product::deleteList($request);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -119,14 +123,15 @@ class productsController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function fillItem(Request $request)
     {
         try{
-            return product::fillItem($request);
+            $result = product::fillItem($request);
+            return response()->json($result, 200);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -136,14 +141,16 @@ class productsController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function createItem(Request $request)
     {
         try{
-            return product::createItem($request);
+            $result = product::createItem($request);
+            $statusCode = $result['status_code'] ?? 201;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -153,14 +160,16 @@ class productsController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function getItem(Request $request, $id)
     {
         try{
-            return product::getItem($id);
+            $result = product::getItem($id);
+            $statusCode = $result['status_code'] ?? 200;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -170,14 +179,16 @@ class productsController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function updateItem(Request $request,$id)
     {
         try{
-            return product::updateItem($request,$id);
+            $result = product::updateItem($request,$id);
+            $statusCode = $result['status_code'] ?? 200;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -187,14 +198,16 @@ class productsController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function deleteItem(Request $request,$id)
     {
         try{
-            return product::deleteItem($request,$id);
+            $result = product::deleteItem($request,$id);
+            $statusCode = $result['status_code'] ?? 200;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -204,14 +217,16 @@ class productsController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------
     public function itemAction(Request $request,$id,$action)
     {
         try{
-            return product::itemAction($request,$id,$action);
+            $result = product::itemAction($request,$id,$action);
+            $statusCode = $result['status_code'] ?? 200;
+            return response()->json($result, $statusCode);
         }catch (\Exception $e){
             $response = [];
             $response['success'] = false;
@@ -221,7 +236,7 @@ class productsController extends Controller
             } else{
                 $response['errors'][] = trans("vaahcms-general.something_went_wrong");
             }
-            return $response;
+            return response()->json($response, 500);
         }
     }
     //----------------------------------------------------------

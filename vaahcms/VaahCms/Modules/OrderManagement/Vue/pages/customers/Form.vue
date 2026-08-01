@@ -160,7 +160,6 @@ const toggleFormMenu = (event) => {
                            name="customers-email"
                            data-testid="customers-email"
                            id="customers-email"
-                           @update:modelValue="store.watchItem"
                            v-model="store.item.email" required/>
                 <label for="customers-email">Enter the email</label>
             </FloatLabel>

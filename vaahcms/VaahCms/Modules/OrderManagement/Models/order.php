@@ -3,6 +3,7 @@
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Faker\Factory;
 use WebReinvent\VaahCms\Models\VaahModel;
@@ -84,6 +85,8 @@ class order extends VaahModel
         }
 
         $empty_item['is_active'] = 1;
+        $empty_item['status'] = 'pending';
+        $empty_item['items'] = [];
 
         return $empty_item;
     }
@@ -169,38 +172,130 @@ class order extends VaahModel
 
         $validation = self::validation($inputs);
         if (!$validation['success']) {
+            $validation['status_code'] = 422;
             return $validation;
         }
 
-
-        // check if name exist
-        $item = self::where('name', $inputs['name'])->withTrashed()->first();
-
-        if ($item) {
-            $error_message = "This name is already exist".($item->deleted_at?' in trash.':'.');
+        if (self::where('order_number', $inputs['order_number'])->withTrashed()->exists()) {
             $response['success'] = false;
-            $response['errors'][] = $error_message;
+            $response['errors'][] = 'Order number already exists.';
+            $response['status_code'] = 422;
             return $response;
         }
 
-        // check if slug exist
-        $item = self::where('slug', $inputs['slug'])->withTrashed()->first();
-
-        if ($item) {
-            $error_message = "This slug is already exist".($item->deleted_at?' in trash.':'.');
+        if (!isset($inputs['items']) || !is_array($inputs['items']) || count($inputs['items']) < 1) {
             $response['success'] = false;
-            $response['errors'][] = $error_message;
+            $response['errors'][] = 'At least one order item is required.';
+            $response['status_code'] = 422;
             return $response;
         }
 
-        $item = new self();
-        $item->fill($inputs);
-        $item->save();
+        $items_data = self::prepareOrderItems($inputs['items'], $errors);
+        if (!empty($errors)) {
+            $response['success'] = false;
+            $response['errors'] = $errors;
+            $response['status_code'] = 422;
+            return $response;
+        }
 
-        $response = self::getItem($item->id);
-        $response['messages'][] = trans("vaahcms-general.saved_successfully");
-        return $response;
+        $inputs['total'] = array_sum(array_column($items_data, 'total_price'));
+        $inputs['status'] = $inputs['status'] ?? 'pending';
 
+        DB::beginTransaction();
+        try {
+            $order = new self();
+            $order->fill($inputs);
+            $order->save();
+
+            foreach ($items_data as $item_data) {
+                $item_data['order_id'] = $order->id;
+                orderItem::create($item_data);
+            }
+
+            if ($order->status === 'confirmed') {
+                self::applyStockDeduction($order);
+                $order->refresh();
+            }
+
+            DB::commit();
+
+            $response = self::getItem($order->id);
+            $response['messages'][] = trans("vaahcms-general.saved_successfully");
+            $response['status_code'] = 201;
+            return $response;
+        } catch (\Exception $e) {
+            DB::rollBack();
+            $response['success'] = false;
+            $response['errors'][] = $e->getMessage();
+            $response['status_code'] = 500;
+            return $response;
+        }
+
+    }
+
+    //-------------------------------------------------
+    protected static function prepareOrderItems($items, &$errors = [])
+    {
+        $errors = [];
+        $product_ids = [];
+        $items_data = [];
+
+        foreach ($items as $index => $item) {
+            if (!isset($item['product_id']) || !isset($item['quantity'])) {
+                $errors[] = 'Each order item must include product_id and quantity.';
+                continue;
+            }
+
+            if (in_array($item['product_id'], $product_ids, true)) {
+                $errors[] = 'Duplicate product in order is not allowed.';
+                continue;
+            }
+            $product_ids[] = $item['product_id'];
+
+            $product = product::where('id', $item['product_id'])->first();
+            if (!$product || $product->is_active !== 1) {
+                $errors[] = 'Product with ID '.$item['product_id'].' is not active or does not exist.';
+                continue;
+            }
+
+            if ($item['quantity'] < 1) {
+                $errors[] = 'Quantity must be at least 1 for product ID '.$item['product_id'].'.';
+                continue;
+            }
+
+            if ($item['quantity'] > $product->stock) {
+                $errors[] = 'Quantity for product ID '.$item['product_id'].' exceeds available stock.';
+                continue;
+            }
+
+            $unit_price = $product->price;
+            $total_price = round($unit_price * $item['quantity'], 2);
+
+            $items_data[] = [
+                'product_id' => $item['product_id'],
+                'quantity' => $item['quantity'],
+                'unit_price' => $unit_price,
+                'total_price' => $total_price,
+            ];
+        }
+
+        return $items_data;
+    }
+
+    //-------------------------------------------------
+    protected static function applyStockDeduction($order)
+    {
+        foreach ($order->items as $item) {
+            $product = product::where('id', $item->product_id)->first();
+            if (!$product) {
+                throw new \Exception('Product not found for order item ID '.$item->id.'.');
+            }
+            if ($item->quantity > $product->stock) {
+                throw new \Exception('Insufficient stock for product '.$product->name.'.');
+            }
+            $product->stock = $product->stock - $item->quantity;
+            $product->save();
+        }
     }
 
     //-------------------------------------------------
@@ -289,7 +384,7 @@ class order extends VaahModel
     //-------------------------------------------------
     public static function getList($request)
     {
-        $list = self::getSorted($request->filter);
+        $list = self::with('customer')->getSorted($request->filter);
         $list->isActiveFilter($request->filter);
         $list->trashedFilter($request->filter);
         $list->searchFilter($request->filter);
@@ -470,7 +565,7 @@ class order extends VaahModel
     {
 
         $item = self::where('id', $id)
-            ->with(['createdByUser', 'updatedByUser', 'deletedByUser'])
+            ->with(['createdByUser', 'updatedByUser', 'deletedByUser', 'customer', 'items.product'])
             ->withTrashed()
             ->first();
 
@@ -478,10 +573,12 @@ class order extends VaahModel
         {
             $response['success'] = false;
             $response['errors'][] = 'Record not found with ID: '.$id;
+            $response['status_code'] = 404;
             return $response;
         }
         $response['success'] = true;
         $response['data'] = $item;
+        $response['status_code'] = 200;
 
         return $response;
 
@@ -491,58 +588,110 @@ class order extends VaahModel
     {
         $inputs = $request->all();
 
-        $validation = self::validation($inputs);
+        $order = self::withTrashed()->find($id);
+        if (!$order) {
+            $response['success'] = false;
+            $response['errors'][] = 'Order not found.';
+            $response['status_code'] = 404;
+            return $response;
+        }
+
+        if ($order->status === 'confirmed') {
+            $response['success'] = false;
+            $response['errors'][] = 'Confirmed orders cannot be edited.';
+            $response['status_code'] = 422;
+            return $response;
+        }
+
+        $validation = self::validation($inputs, $id);
         if (!$validation['success']) {
+            $validation['status_code'] = 422;
             return $validation;
         }
 
-        // check if name exist
-        $item = self::where('id', '!=', $id)
+        if (self::where('order_number', $inputs['order_number'])
+            ->where('id', '!=', $id)
             ->withTrashed()
-            ->where('name', $inputs['name'])->first();
+            ->exists()) {
+            $response['success'] = false;
+            $response['errors'][] = 'Order number already exists.';
+            $response['status_code'] = 422;
+            return $response;
+        }
 
-         if ($item) {
-             $error_message = "This name is already exist".($item->deleted_at?' in trash.':'.');
-             $response['success'] = false;
-             $response['errors'][] = $error_message;
-             return $response;
-         }
+        if (!isset($inputs['items']) || !is_array($inputs['items']) || count($inputs['items']) < 1) {
+            $response['success'] = false;
+            $response['errors'][] = 'At least one order item is required.';
+            $response['status_code'] = 422;
+            return $response;
+        }
 
-         // check if slug exist
-         $item = self::where('id', '!=', $id)
-             ->withTrashed()
-             ->where('slug', $inputs['slug'])->first();
+        $items_data = self::prepareOrderItems($inputs['items'], $errors);
+        if (!empty($errors)) {
+            $response['success'] = false;
+            $response['errors'] = $errors;
+            $response['status_code'] = 422;
+            return $response;
+        }
 
-         if ($item) {
-             $error_message = "This slug is already exist".($item->deleted_at?' in trash.':'.');
-             $response['success'] = false;
-             $response['errors'][] = $error_message;
-             return $response;
-         }
+        $inputs['total'] = array_sum(array_column($items_data, 'total_price'));
+        $inputs['status'] = $inputs['status'] ?? $order->status;
 
-        $item = self::where('id', $id)->withTrashed()->first();
-        $item->fill($inputs);
-        $item->save();
+        DB::beginTransaction();
+        try {
+            $order->fill($inputs);
+            $order->save();
 
-        $response = self::getItem($item->id);
-        $response['messages'][] = trans("vaahcms-general.saved_successfully");
-        return $response;
+            orderItem::where('order_id', $order->id)->forceDelete();
+            foreach ($items_data as $item_data) {
+                $item_data['order_id'] = $order->id;
+                orderItem::create($item_data);
+            }
+
+            if ($order->status === 'confirmed') {
+                self::applyStockDeduction($order);
+                $order->refresh();
+            }
+
+            DB::commit();
+
+            $response = self::getItem($order->id);
+            $response['messages'][] = trans("vaahcms-general.saved_successfully");
+            $response['status_code'] = 201;
+            return $response;
+        } catch (\Exception $e) {
+            DB::rollBack();
+            $response['success'] = false;
+            $response['errors'][] = $e->getMessage();
+            $response['status_code'] = 500;
+            return $response;
+        }
 
     }
     //-------------------------------------------------
     public static function deleteItem($request, $id): array
     {
-        $item = self::where('id', $id)->withTrashed()->first();
+        $item = self::withTrashed()->find($id);
         if (!$item) {
             $response['success'] = false;
             $response['errors'][] = trans("vaahcms-general.record_does_not_exist");
+            $response['status_code'] = 404;
             return $response;
         }
+
+        if ($item->status === 'confirmed') {
+            $response['success'] = false;
+            $response['errors'][] = 'Confirmed orders cannot be deleted.';
+            $response['status_code'] = 422;
+            return $response;
+        }
+
         $item->forceDelete();
 
         $response['success'] = true;
         $response['data'] = [];
         $response['messages'][] = trans("vaahcms-general.record_has_been_deleted");
+        $response['status_code'] = 200;
 
         return $response;
     }
@@ -570,18 +719,70 @@ class order extends VaahModel
                     ->onlyTrashed()
                     ->first()->restore();
                 break;
+            case 'confirm':
+                return self::confirmOrder($id);
+                break;
         }
 
         return self::getItem($id);
     }
     //-------------------------------------------------
 
-    public static function validation($inputs)
+    public static function confirmOrder($id)
+    {
+        $order = self::find($id);
+        if (!$order) {
+            $response['success'] = false;
+            $response['errors'][] = 'Order not found.';
+            $response['status_code'] = 404;
+            return $response;
+        }
+        if ($order->status === 'confirmed') {
+            $result = self::getItem($order->id);
+            $result['status_code'] = 200;
+            return $result;
+        }
+        if ($order->status !== 'pending') {
+            $response['success'] = false;
+            $response['errors'][] = 'Only pending orders can be confirmed.';
+            $response['status_code'] = 422;
+            return $response;
+        }
+
+        DB::beginTransaction();
+        try {
+            self::applyStockDeduction($order);
+            $order->status = 'confirmed';
+            $order->save();
+            DB::commit();
+            $result = self::getItem($order->id);
+            $result['status_code'] = 200;
+            return $result;
+        } catch (\Exception $e) {
+            DB::rollBack();
+            $response['success'] = false;
+            $response['errors'][] = $e->getMessage();
+            $response['status_code'] = 500;
+            return $response;
+        }
+    }
+    //-------------------------------------------------
+
+    public static function validation($inputs, $id = null)
     {
 
+        // Default status to pending if not provided or empty
+        if (!isset($inputs['status']) || $inputs['status'] === '') {
+            $inputs['status'] = 'pending';
+        }
+
         $rules = array(
-            'name' => 'required|max:150',
-            'slug' => 'required|max:150',
+            'customer_id' => 'required|exists:vh_customers,id',
+            'order_number' => 'required|max:150|unique:vh_orders,order_number'.($id ? ','.$id : ''),
+            'status' => 'required|in:pending,confirmed,cancelled',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|exists:vh_products,id',
+            'items.*.quantity' => 'required|integer|min:1',
         );
 
         $validator = \Validator::make($inputs, $rules);

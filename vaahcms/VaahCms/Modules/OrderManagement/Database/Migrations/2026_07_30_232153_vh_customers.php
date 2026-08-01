@@ -4,30 +4,27 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
 
-class VhProducts extends Migration
+class VhCustomers extends Migration
 {
     /**
      * Run the migrations.
      */
     public function up()
     {
-        if (!Schema::hasTable('vh_products')) {
+        if (!Schema::hasTable('vh_customers')) {
 
-            Schema::create('vh_products', function (Blueprint $table) {
+            Schema::create('vh_customers', function (Blueprint $table) {
 
                 $table->bigIncrements('id');
 
                 // VaahCMS Common Fields
                 $table->uuid('uuid')->nullable()->index();
 
-                // Product Fields
+                // Customer Fields
                 $table->string('name');
+                $table->string('email')->unique()->index();
+                $table->string('phone');
                 $table->string('slug')->nullable()->index();
-                $table->string('sku')->unique()->index();
-
-                $table->decimal('price', 10, 2)->default(0);
-                $table->integer('stock')->default(0);
-
                 $table->boolean('is_active')->default(true)->index();
 
                 // Common VaahCMS Fields
@@ -54,6 +51,6 @@ class VhProducts extends Migration
      */
     public function down()
     {
-        Schema::dropIfExists('vh_products');
+        Schema::dropIfExists('vh_customers');
     }
 }
